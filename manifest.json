@@ -1,0 +1,33 @@
+{
+  "name": "Excel 截图识别工具",
+  "short_name": "表格识别",
+  "description": "通过截图图片识别数据并导出为 Excel",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1a73e8",
+  "theme_color": "#1a73e8",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["productivity", "utilities"],
+  "shortcuts": [
+    {
+      "name": "上传截图识别",
+      "url": "./index.html",
+      "description": "直接打开上传识别页面"
+    }
+  ]
+}

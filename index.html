@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1a73e8" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="表格识别" />
+  <title>Excel 截图识别工具</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+
+  <!-- Tesseract.js OCR -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <!-- SheetJS Excel 导出 -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <style>
+    :root {
+      --primary: #1a73e8;
+      --primary-dark: #1557b0;
+      --success: #34a853;
+      --warning: #fbbc04;
+      --danger: #ea4335;
+      --bg: #f8f9fa;
+      --card: #ffffff;
+      --text: #202124;
+      --text-muted: #5f6368;
+      --border: #dadce0;
+      --radius: 12px;
+      --shadow: 0 2px 12px rgba(0,0,0,0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding-bottom: 80px;
+    }
+
+    /* ===== 头部 ===== */
+    .header {
+      background: var(--primary);
+      color: #fff;
+      padding: 16px 20px 14px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 2px 8px rgba(26,115,232,0.3);
+    }
+    .header-icon { font-size: 26px; }
+    .header-title { font-size: 18px; font-weight: 600; }
+    .header-sub { font-size: 12px; opacity: 0.85; }
+
+    /* ===== 主区域 ===== */
+    .container { padding: 16px; max-width: 600px; margin: 0 auto; }
+
+    /* ===== 卡片 ===== */
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+    }
+    .card-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* ===== 上传区 ===== */
+    .upload-zone {
+      border: 2px dashed var(--primary);
+      border-radius: 10px;
+      padding: 32px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      background: rgba(26,115,232,0.03);
+      position: relative;
+    }
+    .upload-zone:hover, .upload-zone.drag-over {
+      background: rgba(26,115,232,0.08);
+      border-color: var(--primary-dark);
+    }
+    .upload-zone input { display: none; }
+    .upload-zone .upload-icon { font-size: 44px; margin-bottom: 10px; }
+    .upload-zone .upload-text { font-size: 15px; color: var(--primary); font-weight: 500; }
+    .upload-zone .upload-hint { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+
+    /* ===== 图片预览 ===== */
+    .img-preview-wrap {
+      position: relative;
+      margin-top: 14px;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #000;
+      display: none;
+    }
+    .img-preview-wrap.visible { display: block; }
+    .img-preview-wrap img {
+      width: 100%;
+      max-height: 260px;
+      object-fit: contain;
+      display: block;
+    }
+    .img-badge {
+      position: absolute;
+      top: 8px; right: 8px;
+      background: rgba(0,0,0,0.55);
+      color: #fff;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 20px;
+    }
+
+    /* ===== 按钮 ===== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 11px 20px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      transition: all 0.18s;
+      white-space: nowrap;
+      text-decoration: none;
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-dark); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-success:hover:not(:disabled) { background: #2d9147; }
+    .btn-outline {
+      background: transparent;
+      color: var(--primary);
+      border: 1.5px solid var(--primary);
+    }
+    .btn-outline:hover:not(:disabled) { background: rgba(26,115,232,0.06); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger:hover:not(:disabled) { background: #c33327; }
+    .btn-block { width: 100%; margin-top: 10px; }
+
+    /* ===== 进度条 ===== */
+    .progress-wrap { margin-top: 14px; display: none; }
+    .progress-wrap.visible { display: block; }
+    .progress-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .progress-bar-bg {
+      height: 6px;
+      background: var(--border);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      background: var(--primary);
+      border-radius: 3px;
+      transition: width 0.3s ease;
+      width: 0%;
+    }
+
+    /* ===== OCR 结果原文 ===== */
+    .ocr-raw {
+      background: #f1f3f4;
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+      max-height: 120px;
+      overflow-y: auto;
+      margin-top: 10px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      display: none;
+    }
+    .ocr-raw.visible { display: block; }
+
+    /* ===== 表格区 ===== */
+    .table-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .table-scroll {
+      overflow-x: auto;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      min-width: 320px;
+      font-size: 13px;
+    }
+    thead tr { background: var(--primary); color: #fff; }
+    thead th {
+      padding: 10px 12px;
+      text-align: left;
+      font-weight: 500;
+      white-space: nowrap;
+      position: relative;
+    }
+    tbody tr:nth-child(even) { background: #f8f9fa; }
+    tbody tr:hover { background: rgba(26,115,232,0.05); }
+    tbody td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    tbody td[contenteditable="true"] {
+      outline: none;
+      min-width: 60px;
+    }
+    tbody td[contenteditable="true"]:focus {
+      background: rgba(26,115,232,0.07);
+      box-shadow: inset 0 0 0 2px var(--primary);
+      border-radius: 4px;
+    }
+    .cell-delete {
+      color: var(--danger);
+      cursor: pointer;
+      font-size: 15px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: none;
+      background: none;
+      line-height: 1;
+    }
+    .cell-delete:hover { background: #fce8e6; }
+    .empty-state {
+      text-align: center;
+      padding: 36px 16px;
+      color: var(--text-muted);
+    }
+    .empty-state .empty-icon { font-size: 40px; margin-bottom: 8px; }
+    .empty-state p { font-size: 14px; }
+
+    /* ===== 底部工具栏 ===== */
+    .bottom-bar {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      padding: 10px 16px;
+      display: flex;
+      gap: 10px;
+      z-index: 200;
+      max-width: 600px;
+      margin: 0 auto;
+    }
+    .bottom-bar .btn { flex: 1; font-size: 13px; padding: 10px 8px; }
+
+    /* ===== Toast ===== */
+    .toast {
+      position: fixed;
+      top: 70px; left: 50%;
+      transform: translateX(-50%) translateY(-20px);
+      background: rgba(32,33,36,0.9);
+      color: #fff;
+      padding: 10px 20px;
+      border-radius: 20px;
+      font-size: 13px;
+      opacity: 0;
+      transition: all 0.3s;
+      pointer-events: none;
+      white-space: nowrap;
+      z-index: 9999;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ===== 弹窗 ===== */
+    .modal-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.45);
+      z-index: 500;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.25s;
+    }
+    .modal-overlay.open { opacity: 1; pointer-events: auto; }
+    .modal {
+      background: var(--card);
+      border-radius: 20px 20px 0 0;
+      padding: 24px 20px 32px;
+      width: 100%;
+      max-width: 600px;
+      transform: translateY(100%);
+      transition: transform 0.3s cubic-bezier(.4,0,.2,1);
+    }
+    .modal-overlay.open .modal { transform: translateY(0); }
+    .modal-title { font-size: 16px; font-weight: 600; margin-bottom: 16px; }
+    .modal-close {
+      float: right; background: none; border: none;
+      font-size: 20px; cursor: pointer; color: var(--text-muted);
+    }
+    .form-row { margin-bottom: 12px; }
+    .form-row label { font-size: 13px; color: var(--text-muted); display: block; margin-bottom: 4px; }
+    .form-row input {
+      width: 100%; padding: 10px 12px;
+      border: 1.5px solid var(--border);
+      border-radius: 8px; font-size: 14px; outline: none;
+    }
+    .form-row input:focus { border-color: var(--primary); }
+
+    /* ===== 响应式 ===== */
+    @media (max-width: 400px) {
+      .header-title { font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- 头部 -->
+<div class="header">
+  <div class="header-icon">📊</div>
+  <div>
+    <div class="header-title">Excel 截图识别工具</div>
+    <div class="header-sub">拍照 / 截图 → 识别 → 编辑 → 导出</div>
+  </div>
+</div>
+
+<!-- 主内容 -->
+<div class="container">
+
+  <!-- 步骤1: 上传图片 -->
+  <div class="card">
+    <div class="card-title">📷 第一步：导入截图</div>
+    <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+      <input type="file" id="fileInput" accept="image/*" capture="environment" />
+      <div class="upload-icon">📂</div>
+      <div class="upload-text">点击上传截图 / 拍照</div>
+      <div class="upload-hint">支持 JPG、PNG、WEBP 格式；也可直接拖拽图片到此处</div>
+    </div>
+
+    <!-- 图片预览 -->
+    <div class="img-preview-wrap" id="imgPreviewWrap">
+      <img id="imgPreview" src="" alt="预览图" />
+      <span class="img-badge" id="imgBadge">-</span>
+    </div>
+
+    <!-- OCR 进度 -->
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-label">
+        <span id="progressLabel">正在识别中...</span>
+        <span id="progressPct">0%</span>
+      </div>
+      <div class="progress-bar-bg">
+        <div class="progress-bar-fill" id="progressFill"></div>
+      </div>
+    </div>
+
+    <!-- 识别按钮 -->
+    <button class="btn btn-primary btn-block" id="ocrBtn" onclick="startOCR()" disabled>
+      🔍 开始识别
+    </button>
+
+    <!-- OCR 原文折叠 -->
+    <div style="margin-top:10px">
+      <button class="btn btn-outline" id="toggleRawBtn" onclick="toggleRaw()" style="font-size:12px;padding:6px 12px;display:none">
+        👁 查看原始识别文本
+      </button>
+      <div class="ocr-raw" id="ocrRaw"></div>
+    </div>
+  </div>
+
+  <!-- 步骤2: 数据表格 -->
+  <div class="card">
+    <div class="card-title">✏️ 第二步：编辑数据</div>
+    <div class="table-actions">
+      <button class="btn btn-outline" onclick="addRow()" style="font-size:13px;padding:8px 14px">➕ 添加行</button>
+      <button class="btn btn-outline" onclick="addColumn()" style="font-size:13px;padding:8px 14px">➕ 添加列</button>
+      <button class="btn btn-outline" onclick="clearTable()" style="font-size:13px;padding:8px 14px;color:var(--danger);border-color:var(--danger)">🗑 清空</button>
+    </div>
+    <div class="table-scroll">
+      <div id="tableContainer">
+        <div class="empty-state">
+          <div class="empty-icon">📋</div>
+          <p>识别后数据将展示在这里<br>也可手动添加行和列</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- 底部工具栏 -->
+<div class="bottom-bar">
+  <button class="btn btn-success" onclick="exportExcel()">
+    💾 导出 Excel
+  </button>
+  <button class="btn btn-outline" onclick="openAddRowModal()">
+    ✏️ 手动输入
+  </button>
+</div>
+
+<!-- Toast 提示 -->
+<div class="toast" id="toast"></div>
+
+<!-- 手动输入弹窗 -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
+  <div class="modal">
+    <div class="modal-title">
+      ✏️ 手动添加数据行
+      <button class="modal-close" onclick="closeModalDirect()">✕</button>
+    </div>
+    <div id="modalFields"></div>
+    <button class="btn btn-primary btn-block" onclick="submitManualRow()">确认添加</button>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// 全局状态
+// ============================================================
+let tableData = [];   // [{col1:'', col2:'', ...}, ...]
+let headers = [];     // ['列1','列2',...]
+let currentImage = null;
+
+// ============================================================
+// Toast 通知
+// ============================================================
+function showToast(msg, duration = 2200) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), duration);
+}
+
+// ============================================================
+// 文件上传处理
+// ============================================================
+const fileInput = document.getElementById('fileInput');
+const uploadZone = document.getElementById('uploadZone');
+
+fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+
+uploadZone.addEventListener('dragover', e => {
+  e.preventDefault();
+  uploadZone.classList.add('drag-over');
+});
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadZone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file && file.type.startsWith('image/')) handleFile(file);
+});
+
+function handleFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    currentImage = ev.target.result;
+    const img = document.getElementById('imgPreview');
+    img.src = currentImage;
+    document.getElementById('imgPreviewWrap').classList.add('visible');
+    document.getElementById('imgBadge').textContent =
+      (file.size / 1024).toFixed(0) + ' KB  ' + file.name;
+    document.getElementById('ocrBtn').disabled = false;
+    showToast('✅ 图片已加载，点击「开始识别」');
+  };
+  reader.readAsDataURL(file);
+}
+
+// ============================================================
+// OCR 识别
+// ============================================================
+async function startOCR() {
+  if (!currentImage) return showToast('⚠️ 请先上传图片');
+
+  const ocrBtn = document.getElementById('ocrBtn');
+  ocrBtn.disabled = true;
+  ocrBtn.textContent = '⏳ 识别中...';
+
+  document.getElementById('progressWrap').classList.add('visible');
+  setProgress(0, '初始化识别引擎...');
+
+  try {
+    const result = await Tesseract.recognize(currentImage, 'chi_sim+eng', {
+      logger: m => {
+        if (m.status === 'recognizing text') {
+          const pct = Math.round(m.progress * 100);
+          setProgress(pct, `识别中 ${pct}%...`);
+        } else if (m.status === 'loading language traineddata') {
+          setProgress(10, '加载中文语言包...');
+        } else if (m.status === 'initializing api') {
+          setProgress(20, '初始化识别 API...');
+        }
+      }
+    });
+
+    setProgress(100, '识别完成 ✓');
+    const rawText = result.data.text.trim();
+
+    // 显示原文
+    document.getElementById('ocrRaw').textContent = rawText;
+    document.getElementById('ocrRaw').classList.add('visible');
+    document.getElementById('toggleRawBtn').style.display = 'inline-flex';
+
+    // 解析为表格
+    parseTextToTable(rawText);
+    showToast('✅ 识别完成，请检查并编辑数据');
+
+  } catch(err) {
+    showToast('❌ 识别失败：' + err.message);
+    console.error(err);
+  } finally {
+    ocrBtn.disabled = false;
+    ocrBtn.textContent = '🔍 重新识别';
+  }
+}
+
+function setProgress(pct, label) {
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('progressLabel').textContent = label;
+  document.getElementById('progressPct').textContent = pct + '%';
+}
+
+function toggleRaw() {
+  const el = document.getElementById('ocrRaw');
+  const btn = document.getElementById('toggleRawBtn');
+  if (el.classList.contains('visible')) {
+    el.classList.remove('visible');
+    btn.textContent = '👁 查看原始识别文本';
+  } else {
+    el.classList.add('visible');
+    btn.textContent = '🙈 收起原始文本';
+  }
+}
+
+// ============================================================
+// 解析文本为表格
+// ============================================================
+function parseTextToTable(text) {
+  const lines = text.split('\n')
+    .map(l => l.trim())
+    .filter(l => l.length > 0);
+
+  if (lines.length === 0) {
+    showToast('⚠️ 未识别到有效文字，请手动添加数据');
+    return;
+  }
+
+  // 尝试多种分隔符：制表符、竖线、多个空格、逗号
+  const detectSep = (line) => {
+    if (line.includes('\t')) return /\t/;
+    if (line.includes('|')) return /\s*\|\s*/;
+    if (line.includes(',')) return /,/;
+    // 多个空格（≥2）
+    if (/\s{2,}/.test(line)) return /\s{2,}/;
+    return null;
+  };
+
+  let sep = null;
+  for (const line of lines) {
+    sep = detectSep(line);
+    if (sep) break;
+  }
+
+  let rows = [];
+  if (sep) {
+    rows = lines.map(l => l.split(sep).map(c => c.trim()).filter(c => c !== '---' && c !== ''));
+  } else {
+    // 单列
+    rows = lines.map(l => [l]);
+  }
+
+  // 过滤空行
+  rows = rows.filter(r => r.some(c => c.length > 0));
+  if (rows.length === 0) {
+    showToast('⚠️ 解析失败，请手动添加数据');
+    return;
+  }
+
+  // 第一行作为表头
+  const maxCols = Math.max(...rows.map(r => r.length));
+  headers = rows[0].length >= 2 ? rows[0].slice() : [];
+  if (headers.length === 0 || headers.length < maxCols) {
+    // 自动生成表头
+    headers = Array.from({ length: maxCols }, (_, i) => `列${i + 1}`);
+    tableData = rows.map(r => {
+      const obj = {};
+      headers.forEach((h, i) => { obj[h] = r[i] || ''; });
+      return obj;
+    });
+  } else {
+    tableData = rows.slice(1).map(r => {
+      const obj = {};
+      headers.forEach((h, i) => { obj[h] = r[i] || ''; });
+      return obj;
+    });
+  }
+
+  renderTable();
+}
+
+// ============================================================
+// 渲染表格
+// ============================================================
+function renderTable() {
+  const container = document.getElementById('tableContainer');
+  if (headers.length === 0 && tableData.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">📋</div>
+        <p>识别后数据将展示在这里<br>也可手动添加行和列</p>
+      </div>`;
+    return;
+  }
+
+  let html = '<table><thead><tr>';
+  html += '<th style="width:36px;font-size:11px">#</th>';
+  headers.forEach((h, hi) => {
+    html += `<th>
+      <span contenteditable="true"
+        onblur="renameHeader(${hi}, this.textContent)"
+        style="display:inline-block;min-width:40px;outline:none">${escHtml(h)}</span>
+    </th>`;
+  });
+  html += '<th style="width:36px"></th>';
+  html += '</tr></thead><tbody>';
+
+  tableData.forEach((row, ri) => {
+    html += `<tr>`;
+    html += `<td style="color:var(--text-muted);font-size:11px;text-align:center">${ri + 1}</td>`;
+    headers.forEach(h => {
+      html += `<td contenteditable="true"
+        onblur="updateCell(${ri}, '${escAttr(h)}', this.textContent)"
+      >${escHtml(row[h] || '')}</td>`;
+    });
+    html += `<td style="text-align:center">
+      <button class="cell-delete" onclick="deleteRow(${ri})" title="删除此行">✕</button>
+    </td>`;
+    html += `</tr>`;
+  });
+
+  html += '</tbody></table>';
+  container.innerHTML = html;
+}
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;');
+}
+function escAttr(s) {
+  return String(s).replace(/'/g, "\\'");
+}
+
+// ============================================================
+// 表格操作
+// ============================================================
+function updateCell(rowIdx, header, value) {
+  if (tableData[rowIdx]) tableData[rowIdx][header] = value.trim();
+}
+
+function renameHeader(hi, newName) {
+  const old = headers[hi];
+  const trimmed = newName.trim();
+  if (!trimmed || trimmed === old) return;
+  headers[hi] = trimmed;
+  tableData.forEach(row => {
+    row[trimmed] = row[old];
+    delete row[old];
+  });
+}
+
+function deleteRow(ri) {
+  tableData.splice(ri, 1);
+  renderTable();
+  showToast('🗑 已删除该行');
+}
+
+function addRow() {
+  if (headers.length === 0) {
+    headers = ['列1'];
+  }
+  const row = {};
+  headers.forEach(h => { row[h] = ''; });
+  tableData.push(row);
+  renderTable();
+  showToast('✅ 已添加新行，点击单元格编辑');
+}
+
+function addColumn() {
+  const name = `列${headers.length + 1}`;
+  headers.push(name);
+  tableData.forEach(r => { r[name] = ''; });
+  renderTable();
+  showToast(`✅ 已添加列「${name}」，可点击表头重命名`);
+}
+
+function clearTable() {
+  if (tableData.length === 0 && headers.length === 0) return;
+  if (!confirm('确定清空所有数据吗？')) return;
+  tableData = [];
+  headers = [];
+  renderTable();
+  showToast('🗑 已清空数据');
+}
+
+// ============================================================
+// 手动输入弹窗
+// ============================================================
+function openAddRowModal() {
+  if (headers.length === 0) {
+    // 没有表格时先初始化
+    headers = ['列1', '列2', '列3'];
+    tableData = [];
+    renderTable();
+  }
+  let html = '';
+  headers.forEach(h => {
+    html += `<div class="form-row">
+      <label>${escHtml(h)}</label>
+      <input type="text" id="input_${escAttr(h)}" placeholder="输入 ${escHtml(h)}..." />
+    </div>`;
+  });
+  document.getElementById('modalFields').innerHTML = html;
+  document.getElementById('modalOverlay').classList.add('open');
+  // 聚焦第一个输入
+  setTimeout(() => {
+    const first = document.querySelector('.modal input');
+    if (first) first.focus();
+  }, 300);
+}
+
+function closeModal(e) {
+  if (e.target === document.getElementById('modalOverlay')) closeModalDirect();
+}
+function closeModalDirect() {
+  document.getElementById('modalOverlay').classList.remove('open');
+}
+
+function submitManualRow() {
+  const row = {};
+  headers.forEach(h => {
+    const el = document.getElementById('input_' + h);
+    row[h] = el ? el.value.trim() : '';
+  });
+  tableData.push(row);
+  renderTable();
+  closeModalDirect();
+  showToast('✅ 已添加数据行');
+}
+
+// ============================================================
+// 导出 Excel
+// ============================================================
+function exportExcel() {
+  if (headers.length === 0 || tableData.length === 0) {
+    showToast('⚠️ 没有可导出的数据');
+    return;
+  }
+
+  const ws_data = [headers, ...tableData.map(r => headers.map(h => r[h] || ''))];
+  const ws = XLSX.utils.aoa_to_sheet(ws_data);
+
+  // 自动列宽
+  const colWidths = headers.map((h, ci) => {
+    const vals = [h, ...tableData.map(r => String(r[h] || ''))];
+    return { wch: Math.min(40, Math.max(8, ...vals.map(v => v.length * 1.5))) };
+  });
+  ws['!cols'] = colWidths;
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '识别数据');
+
+  const now = new Date();
+  const stamp = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}_${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}`;
+  const filename = `识别数据_${stamp}.xlsx`;
+
+  XLSX.writeFile(wb, filename);
+  showToast(`✅ 已导出 ${filename}`);
+}
+
+// ============================================================
+// PWA Service Worker 注册
+// ============================================================
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
